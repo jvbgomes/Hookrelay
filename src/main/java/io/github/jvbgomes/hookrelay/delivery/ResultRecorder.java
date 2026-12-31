@@ -59,7 +59,7 @@ public class ResultRecorder {
                         """)
                 .param("status", newStatus.name())
                 .param("next", Timestamp.from(nextAttemptAt))
-                .param("lastError", lastError)
+                .param("lastError", storable(lastError))
                 .param("now", Timestamp.from(finishedAt))
                 .param("id", delivery.deliveryId())
                 .param("token", delivery.leaseToken())
@@ -79,8 +79,8 @@ public class ResultRecorder {
                 .param("round", delivery.replayRound())
                 .param("outcome", outcome(verdict).name())
                 .param("statusCode", result.statusCode())
-                .param("error", result.errorMessage())
-                .param("snippet", result.responseSnippet())
+                .param("error", storable(result.errorMessage()))
+                .param("snippet", storable(result.responseSnippet()))
                 .param("durationMs", Duration.between(result.startedAt(), finishedAt).toMillis())
                 .param("stale", stale)
                 .param("startedAt", Timestamp.from(result.startedAt()))
@@ -92,6 +92,15 @@ public class ResultRecorder {
                     delivery.deliveryId());
         }
         return !stale;
+    }
+
+    /**
+     * Text from outside (response bodies, exception messages) may contain U+0000, which a PostgreSQL text
+     * column rejects. Replacing it keeps one odd byte from failing the whole transaction, which would leave
+     * the delivery stuck until its lease expired and get it sent again.
+     */
+    static String storable(String text) {
+        return text == null ? null : text.replace((char) 0, '�');
     }
 
     private static AttemptOutcome outcome(Verdict verdict) {

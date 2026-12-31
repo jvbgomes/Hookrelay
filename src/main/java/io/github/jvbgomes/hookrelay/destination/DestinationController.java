@@ -20,9 +20,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/destinations")
 class DestinationController {
 
-    record CreateRequest(@NotBlank @Size(max = 200) String name, @NotBlank String url, List<String> eventTypes) {}
+    // List<@NotBlank String>: every element is validated too, so [null] or ["  "] is a 400, not a stored NULL.
+    record CreateRequest(
+            @NotBlank @Size(max = 200) String name, @NotBlank String url, List<@NotBlank String> eventTypes) {}
 
-    record UpdateRequest(@Size(max = 200) String name, String url, List<String> eventTypes, Boolean active) {}
+    record UpdateRequest(
+            @Size(max = 200) String name, String url, List<@NotBlank String> eventTypes, Boolean active) {}
 
     /** Public view of a destination: never includes the secret. */
     record DestinationView(

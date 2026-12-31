@@ -139,7 +139,10 @@ class DeliveryWorkerIT extends IntegrationTest {
             } catch (InterruptedException e) {
                 throw new IllegalStateException(e);
             }
-            while (jdbc.sql("SELECT count(*) FROM deliveries WHERE status <> 'SUCCEEDED'").query(Long.class).single() > 0) {
+            // Bounded, so a delivery parked in PENDING (frozen clock) fails the test instead of hanging it.
+            for (int i = 0; i < 200
+                    && jdbc.sql("SELECT count(*) FROM deliveries WHERE status <> 'SUCCEEDED'").query(Long.class).single() > 0;
+                    i++) {
                 worker.runOnce();
             }
         };
@@ -212,5 +215,22 @@ class DeliveryWorkerIT extends IntegrationTest {
         worker.runOnce();
         assertThat(status(broken)).isEqualTo("SUCCEEDED");
         assertThat(outcomes(broken)).containsExactly("LEASE_EXPIRED", "SUCCESS");
+    }
+
+    @Test
+    void responseBodyWithNulByteIsRecorded() {
+        // PostgreSQL text cannot store U+0000; a binary 2xx body must not break recording.
+        receiver.stubFor(post("/hook").willReturn(aResponse().withStatus(200)
+                .withBody(new byte[] {'o', 'k', 0x00, (byte) 0xFF, 'x'})));
+        destinations.create("a", receiver.baseUrl() + "/hook", List.of());
+        UUID id = ingest();
+
+        worker.runOnce();
+
+        assertThat(status(id)).isEqualTo("SUCCEEDED");
+        assertThat(outcomes(id)).containsExactly("SUCCESS");
+        assertThat(received()).hasSize(1);
+        assertThat(jdbc.sql("SELECT response_body_snippet FROM delivery_attempts").query(String.class).single())
+                .startsWith("ok").doesNotContain("\u0000");
     }
 }

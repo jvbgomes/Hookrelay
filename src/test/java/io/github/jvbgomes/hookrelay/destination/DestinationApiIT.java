@@ -117,4 +117,24 @@ class DestinationApiIT extends IntegrationTest {
                         .content("{\"active\":false}"))
                 .andExpect(status().isNotFound());
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[null]", "[\"order.paid\", null]", "[\"  \"]"})
+    void rejectsNullOrBlankEventTypes(String eventTypes) throws Exception {
+        mvc.perform(post("/destinations")
+                        .header(HttpHeaders.AUTHORIZATION, bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"x\",\"url\":\"https://x.example.com\",\"eventTypes\":%s}".formatted(eventTypes)))
+                .andExpect(status().isBadRequest());
+        String id = create("ok", "https://ok.example.com");
+        mvc.perform(patch("/destinations/" + id)
+                        .header(HttpHeaders.AUTHORIZATION, bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"eventTypes\":%s}".formatted(eventTypes)))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(get("/destinations").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)));
+    }
 }
