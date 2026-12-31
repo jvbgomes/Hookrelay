@@ -79,4 +79,15 @@ class RetryPolicyTest {
         assertThat(RetryPolicy.parseRetryAfter("", now)).isNull();
         assertThat(RetryPolicy.parseRetryAfter(null, now)).isNull();
     }
+
+    @Test
+    void productionRandomComesFromJavaBase() throws Exception {
+        // Slim JRE images (e.g. eclipse-temurin:21-jre-alpine) ship without the jdk.random module,
+        // so the default generator must not depend on it or the application fails to start.
+        RetryPolicy production = new RetryPolicy(TestProperties.defaults());
+        var field = RetryPolicy.class.getDeclaredField("random");
+        field.setAccessible(true);
+
+        assertThat(field.get(production).getClass().getModule().getName()).isEqualTo("java.base");
+    }
 }

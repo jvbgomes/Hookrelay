@@ -126,7 +126,7 @@ class DeliverySenderTest {
         SendResult result = sender().send(d);
 
         assertThat(result.statusCode()).isNull();
-        assertThat(result.errorMessage()).isNotBlank();
+        assertThat(result.errorMessage()).startsWith("ConnectException").doesNotContain("null");
     }
 
     @Test

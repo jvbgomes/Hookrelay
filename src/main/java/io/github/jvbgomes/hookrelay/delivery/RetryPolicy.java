@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.Random;
 import java.util.random.RandomGenerator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -21,7 +22,9 @@ public class RetryPolicy {
 
     @Autowired
     public RetryPolicy(HookRelayProperties properties) {
-        this(properties, RandomGenerator.getDefault());
+        // java.util.Random is thread-safe and lives in java.base. RandomGenerator.getDefault() would need the
+        // jdk.random module on Java 21, which slim JRE images (like the one in our Dockerfile) leave out.
+        this(properties, new Random());
     }
 
     RetryPolicy(HookRelayProperties properties, RandomGenerator random) {

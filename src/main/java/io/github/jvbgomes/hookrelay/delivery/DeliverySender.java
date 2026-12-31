@@ -67,11 +67,17 @@ public class DeliverySender {
                     response.headers().firstValue("Retry-After").orElse(null), clock.instant());
             return new SendResult(response.statusCode(), null, snippet, retryAfter, startedAt, clock.instant());
         } catch (IOException e) {
-            return failure(e.getClass().getSimpleName() + ": " + e.getMessage(), startedAt);
+            return failure(describe(e), startedAt);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return failure("Interrupted while sending", startedAt);
         }
+    }
+
+    /** "ConnectException", or "HttpTimeoutException: request timed out" when there is a message. */
+    private static String describe(IOException e) {
+        String name = e.getClass().getSimpleName();
+        return e.getMessage() == null ? name : name + ": " + e.getMessage();
     }
 
     private SendResult failure(String message, Instant startedAt) {

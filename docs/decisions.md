@@ -139,3 +139,59 @@ The full stage 1 design is in
   producer is trusted.
 - No ordering guarantee between deliveries.
 - No retention or cleanup job.
+
+## D13 — JDK `HttpClient` on virtual threads, one per delivery in a batch
+
+- **Decision:** send with `java.net.http.HttpClient` (no extra library). Each claimed delivery of a batch
+  runs on its own virtual thread, and the worker waits for the whole batch before it polls again.
+  Redirects are never followed.
+- **Why:** the client is part of the JDK, and its timeouts and redirect policy are explicit. Virtual threads
+  make blocking I/O cheap, so one slow destination does not hold up the others in the batch, and the code
+  stays plain sequential Java (no reactive code). Not following redirects stops a destination from bouncing
+  signed payloads to a URL nobody registered.
+- **Alternatives:** Spring `RestClient` (one more layer to explain); WebClient/reactive (more concepts than
+  this needs).
+
+## D14 — The whole HTTP call is bounded, response bodies are capped at 1 KB
+
+- **Context:** `HttpRequest.timeout()` only covers the wait for the response *headers*. A receiver that sends
+  its headers and then trickles the body could keep a worker busy past its lease, breaking the rule
+  "request timeout < lease" (D2).
+- **Decision:** read at most 1 KB of the response, with a watchdog that closes the stream when the time left
+  in `request-timeout` runs out. Invalid UTF-8 is replaced, not rejected.
+- **Why:** the status code decides the outcome; the snippet only helps whoever reads the history. Capping
+  it protects memory against huge or binary responses. Test: `slowBodyIsCutOffAtTimeout`.
+
+## D15 — Attempt history ordered by `(started_at, seq)`
+
+- **Context:** a `LEASE_EXPIRED` row and the attempt that follows it can carry the same timestamp, and
+  ordering ties by random UUIDs made the history order nondeterministic.
+- **Decision:** `delivery_attempts.seq` is an identity column that breaks ties in insertion order.
+- **Note:** it was added to `V1__schema.sql` directly, because the schema had not been deployed anywhere.
+  After a first deployment, a change like this would go in a new migration (`V2__…`).
+
+## D16 — Jitter uses `java.util.Random`
+
+- **Context:** `RandomGenerator.getDefault()` needs the `jdk.random` module on Java 21. The slim runtime
+  image (`eclipse-temurin:21-jre-alpine`) leaves that module out, so the application failed to start in
+  Docker, although every test passed on a full JDK.
+- **Decision:** `new java.util.Random()`, which is thread-safe and lives in `java.base`. Test:
+  `productionRandomComesFromJavaBase`. It fails on JDK 21; the local JDK 25 already ships these generators in `java.base`, which is why it passed there.
+- **Lesson:** run the real image at least once. `docker compose up` caught what the unit tests could not.
+
+## D17 — Manual replay only; it resets the retry budget
+
+- **Decision:** `POST /deliveries/{id}/retry` is the only way out of `DEAD`, and only for `DEAD` deliveries
+  (other states get `409`). It sets `attempt_count = 0`, increments `replay_round` and keeps the old
+  attempts. HookRelay never replays a dead delivery on its own.
+- **Why:** a dead delivery usually needs a human fix first (wrong URL, receiver bug). A fresh budget gives
+  the fixed receiver the full retry window, and `replay_round` keeps the history readable.
+
+## D18 — Packaging: multi-stage image, non-root user, CI on every push
+
+- **Decision:** the Dockerfile builds with the Maven wrapper on a JDK image and runs the jar on a JRE image
+  as an unprivileged user. `docker-compose.yml` refuses to start without `HOOKRELAY_API_KEY` and
+  `POSTGRES_PASSWORD` (`${VAR:?}`). A committed `.env.example` holds placeholders only. GitHub Actions runs
+  `./mvnw verify` (Testcontainers included) on Java 21.
+- **Why:** smaller attack surface, no default credentials, and every push is tested on the target Java
+  version.
