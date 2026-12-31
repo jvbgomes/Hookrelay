@@ -39,7 +39,7 @@ class ResultRecorderIT extends IntegrationTest {
     }
 
     private List<Map<String, Object>> attempts() {
-        return jdbc.sql("SELECT * FROM delivery_attempts WHERE delivery_id = :id ORDER BY started_at, id")
+        return jdbc.sql("SELECT * FROM delivery_attempts WHERE delivery_id = :id ORDER BY started_at, seq")
                 .param("id", deliveryId).query().listOfRows();
     }
 

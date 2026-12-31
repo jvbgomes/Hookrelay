@@ -44,6 +44,7 @@ CREATE INDEX deliveries_status_created_idx ON deliveries (status, created_at);
 -- Every HTTP attempt (and every lost lease), kept forever for auditing.
 CREATE TABLE delivery_attempts (
     id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq                   bigint      GENERATED ALWAYS AS IDENTITY, -- insertion order, breaks started_at ties
     delivery_id           uuid        NOT NULL REFERENCES deliveries (id),
     attempt_number        int         NOT NULL,
     replay_round          int         NOT NULL,

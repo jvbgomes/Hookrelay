@@ -38,7 +38,7 @@ class DeliveryClaimerIT extends IntegrationTest {
     }
 
     private List<String> outcomes(UUID deliveryId) {
-        return jdbc.sql("SELECT outcome FROM delivery_attempts WHERE delivery_id = :id ORDER BY started_at, id")
+        return jdbc.sql("SELECT outcome FROM delivery_attempts WHERE delivery_id = :id ORDER BY started_at, seq")
                 .param("id", deliveryId).query(String.class).list();
     }
 
