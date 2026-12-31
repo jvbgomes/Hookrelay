@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: hookrelay
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/hookrelay}
+    username: ${DB_USER:hookrelay}
+    # No default: the password must come from the environment.
+    password: ${DB_PASSWORD:}
+  mvc:
+    problemdetails:
+      enabled: true
+  task:
+    scheduling:
+      shutdown:
+        # On shutdown, let in-flight deliveries finish; anything cut off is recovered by its lease.
+        await-termination: true
+        await-termination-period: 30s
+
+hookrelay:
+  # Required, at least 32 characters. Read from the environment, never committed.
+  api-key: ${HOOKRELAY_API_KEY:}
